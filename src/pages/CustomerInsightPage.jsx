@@ -24,13 +24,6 @@ import {
   Paper,
   Typography,
   CircularProgress,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip,
   Stack,
 } from '@mui/material';
 
@@ -51,6 +44,7 @@ import { AppDialog } from '../components/common/AppDialog';
 import { AppButton } from '../components/common/AppButton';
 import {
   HandsontableSheet,
+  HotTable,
   createActionsColumn,
   DataTableToolbar,
 } from '../components/tables';
@@ -224,8 +218,10 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
     return [];
   });
 
+  // ── 1. Table Columns Definition ──────────────────────────────────────────
   const columns = useMemo(() => {
-    const baseCols = visibleColumns.map((col) => {
+    // 6 regular customer data columns
+    const tableColumns = visibleColumns.map((col) => {
       const colDef = {
         data: col.dataIndex,
         title: col.label,
@@ -236,29 +232,24 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
       if (col.dateFormat) colDef.dateFormat = col.dateFormat;
       if (col.correctFormat !== undefined) colDef.correctFormat = col.correctFormat;
       if (col.renderer) colDef.renderer = col.renderer;
-      if (col.actions) colDef.actions = col.actions;
       if (col.readOnly !== undefined) colDef.readOnly = col.readOnly;
       if (col.className) colDef.className = col.className;
       if (col.width) colDef.width = col.width;
       return colDef;
     });
 
-    // Parent defines and appends the flexible Actions column with the Scale action
-    baseCols.push(
-      createActionsColumn(
-        [
-          {
-            name: 'scale',
-            title: 'View Scales Tier & Pricing',
-            icon: 'scale',
-            color: '#0284c7',
-          },
-        ],
-        { id: 'actions', label: 'Actions', width: 68 }
-      )
-    );
+    // 7th column: Add the Actions column configured with the Scale button
+    const actionsColumn = createActionsColumn([
+      {
+        name: 'scale',
+        title: 'View Scales Tier & Pricing',
+        icon: 'scale',
+        color: '#0284c7',
+      },
+    ]);
+    tableColumns.push(actionsColumn);
 
-    return baseCols;
+    return tableColumns;
   }, [visibleColumns]);
 
   const colHeaders = useMemo(() => {
@@ -321,46 +312,35 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
     );
   };
 
-  // ── Scale Tiers Popup Dialog State (Controlled by Parent) ─────────────────
-  const [scaleModalOpen, setScaleModalOpen] = useState(false);
+  // ── 2. Scale Tiers Popup Dialog State (Controlled by Parent) ─────────────
+  const [isScalePopupOpen, setIsScalePopupOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [scaleRows, setScaleRows] = useState([]);
+  const [scaleData, setScaleData] = useState([]);
   const [isScaleLoading, setIsScaleLoading] = useState(false);
 
   /**
-   * Action dispatcher triggered by the table when user clicks any action icon.
-   *
-   * Example (Scale):
-   * Customer table, row 12, user clicks the Scale icon.
-   * -> table tells the parent: action "scale", row 12
-   * -> parent fetches the scales for row 12 (an array of objects)
-   * -> parent opens a popup with that data
-   * The table does not know what "scale" means.
+   * Action dispatcher triggered by the table when user clicks an action button.
+   * Handsontable calls this with: (actionName, rowData, rowIndex)
    */
   const handleAction = useCallback(async (actionName, rowData, rowIndex) => {
     if (actionName === 'scale') {
       const customerId = rowIndex + 1;
-      const planTier = Array.isArray(rowData) ? rowData[0] : (rowData?.planTier || 'Enterprise');
-      const companyName = Array.isArray(rowData) ? rowData[1] : (rowData?.companyName || `Customer #${customerId}`);
-      const arr = Array.isArray(rowData) ? rowData[2] : (rowData?.annualArr || 0);
-      const seats = Array.isArray(rowData) ? rowData[3] : (rowData?.seats || 0);
+      const planTier = rowData[0] || 'Enterprise';      // Column 0 is Plan Tier
+      const companyName = rowData[1] || `Customer #${customerId}`; // Column 1 is Company Name
 
+      // 1. Store selected customer info & open the modal
       setSelectedCustomer({
         id: customerId,
-        rowIndex,
-        planTier,
         companyName,
-        arr,
-        seats,
+        planTier,
       });
-
-      setScaleModalOpen(true);
+      setIsScalePopupOpen(true);
       setIsScaleLoading(true);
 
+      // 2. Fetch scale tiers from the backend API: /scales?customerId=...
       try {
-        // Parent calls the API with customer row id: /scales?customerId=...
         const scales = await fetchCustomerScales(customerId);
-        setScaleRows(scales);
+        setScaleData(scales);
       } catch (err) {
         console.error('Failed to fetch scale data:', err);
         toast.error('Failed to fetch scale tiers for this customer.');
@@ -460,15 +440,16 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
             isDark={isDark}
             isAdmin={isAdmin}
             onAction={handleAction}
-            licenseKey="non-commercial-and-evaluation"
+            onActionClick={handleAction}
           />
         </Paper>
       </Container>
 
       {/* ── Parent-Controlled Modal Popup: Second Table for Scale Tiers ── */}
+      {/* ── Parent-Controlled Modal Popup: Scale Tiers (Handsontable) ── */}
       <AppDialog
-        open={scaleModalOpen}
-        onClose={() => setScaleModalOpen(false)}
+        open={isScalePopupOpen}
+        onClose={() => setIsScalePopupOpen(false)}
         title="Customer Scales"
         subtitle={
           selectedCustomer
@@ -478,7 +459,7 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
         maxWidth="sm"
         isDark={isDark}
         actions={
-          <AppButton variant="primary" onClick={() => setScaleModalOpen(false)}>
+          <AppButton variant="secondary" onClick={() => setIsScalePopupOpen(false)}>
             Close
           </AppButton>
         }
@@ -494,69 +475,56 @@ export const CustomerInsightPage = ({ mode, toggleMode }) => {
               gap: 1.5,
             }}
           >
-            <CircularProgress size={32} sx={{ color: blcColors.navyAccent }} />
+            <CircularProgress size={32} sx={{ color: isDark ? '#94a3b8' : blcColors.navyAccent }} />
             <Typography variant="body2" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>
               Loading scale data...
             </Typography>
           </Box>
+        ) : scaleData.length === 0 ? (
+          <Box sx={{ py: 4, textAlign: 'center' }}>
+            <Typography variant="body2" sx={{ color: isDark ? '#94a3b8' : '#64748b' }}>
+              No scale data available.
+            </Typography>
+          </Box>
         ) : (
-          <TableContainer
-            component={Paper}
-            elevation={0}
+          <Box
             sx={{
+              width: '100%',
               borderRadius: '8px',
+              overflow: 'hidden',
               border: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
-              bgcolor: isDark ? '#0f172a' : '#ffffff',
+              bgcolor: isDark ? blcColors.darkCard : '#ffffff',
+              '& .handsontable': {
+                border: 'none !important',
+              },
+              '& .ht_master .wtHolder': {
+                border: 'none !important',
+              },
+              '& .handsontable th': {
+                fontWeight: 600,
+              },
             }}
           >
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: isDark ? '#1e293b' : '#f8fafc' }}>
-                  <TableCell sx={{ color: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}>Name</TableCell>
-                  <TableCell sx={{ color: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}>Value</TableCell>
-                  <TableCell sx={{ color: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}>Discount</TableCell>
-                  <TableCell sx={{ color: isDark ? '#94a3b8' : '#475569', fontWeight: 600 }}>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {scaleRows.map((row) => (
-                  <TableRow
-                    key={row.id || row.name}
-                    sx={{
-                      '&:hover': {
-                        bgcolor: isDark ? 'rgba(51, 65, 85, 0.4)' : 'rgba(241, 245, 249, 0.7)',
-                      },
-                    }}
-                  >
-                    <TableCell sx={{ color: isDark ? '#f1f5f9' : '#0f172a', fontWeight: 500 }}>
-                      {row.name}
-                    </TableCell>
-                    <TableCell sx={{ color: isDark ? '#38bdf8' : '#0284c7', fontWeight: 600 }}>
-                      {row.value}
-                    </TableCell>
-                    <TableCell sx={{ color: isDark ? '#4ade80' : '#16a34a', fontWeight: 600 }}>
-                      {row.discount}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={row.status}
-                        color={
-                          row.status === 'Active'
-                            ? 'success'
-                            : row.status === 'Eligible'
-                            ? 'info'
-                            : 'default'
-                        }
-                        variant="outlined"
-                        sx={{ height: 20, fontSize: '0.72rem' }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+            <HotTable
+              data={scaleData}
+              columns={[
+                { data: 'name', title: 'Name', readOnly: true },
+                { data: 'value', title: 'Value', readOnly: true },
+                { data: 'discount', title: 'Discount', readOnly: true },
+                { data: 'status', title: 'Status', readOnly: true },
+              ]}
+              colHeaders={['Name', 'Value', 'Discount', 'Status']}
+              rowHeaders={false}
+              height="auto"
+              width="100%"
+              stretchH="all"
+              licenseKey={import.meta.env.VITE_HANDSONTABLE_LICENSE_KEY || 'non-commercial-and-evaluation'}
+              className={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
+              themeName={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
+              autoWrapRow={true}
+              autoWrapCol={true}
+            />
+          </Box>
         )}
       </AppDialog>
     </Box>

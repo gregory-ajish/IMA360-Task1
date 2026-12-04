@@ -154,15 +154,11 @@ const getDefaultActionColor = (actionName) => {
  * Reads the list of actions configured by the parent and renders each icon button.
  */
 export const actionsColumnRenderer = (instance, td, row, col, prop, value, cellProperties) => {
-  // Empty existing cell contents cleanly
+  // 1. Reset cell contents and styling
   td.innerHTML = '';
   td.className = 'htCenter htMiddle';
-  td.style.textAlign = 'center';
-  td.style.verticalAlign = 'middle';
-  td.style.padding = '0';
-  td.style.lineHeight = '1';
 
-  // 1. Resolve actions list from column definitions, cell properties, or hot settings
+  // 2. Resolve the actions list configured for this column
   const actionsList =
     cellProperties.actions ||
     instance.getSettings()?.columns?.[col]?.actions ||
@@ -173,84 +169,46 @@ export const actionsColumnRenderer = (instance, td, row, col, prop, value, cellP
     return td;
   }
 
-  // 2. Fetch row data to pass into dynamic action condition checks (show / disabled)
-  let rowData = null;
-  try {
-    const physicalRow = instance.toPhysicalRow ? instance.toPhysicalRow(row) : row;
-    rowData = instance.getSourceDataAtRow(physicalRow) ?? instance.getDataAtRow(row);
-  } catch {
-    rowData = null;
+  // 3. Skip empty or spare rows (don't draw buttons on blank rows)
+  const physicalRow = instance.toPhysicalRow ? instance.toPhysicalRow(row) : row;
+  const rowData = instance.getSourceDataAtRow ? instance.getSourceDataAtRow(physicalRow) : instance.getDataAtRow(row);
+  const isEmptyRow = !rowData || (Array.isArray(rowData) && rowData.every((val) => val === null || val === undefined || val === ''));
+  if (isEmptyRow) {
+    return td;
   }
 
-  // 3. Render container
+  // 4. Create container for the buttons
   const container = document.createElement('div');
   container.className = 'action-btn-group';
   container.style.display = 'inline-flex';
   container.style.alignItems = 'center';
   container.style.justifyContent = 'center';
-  container.style.verticalAlign = 'middle';
   container.style.gap = '6px';
-  container.style.lineHeight = '1';
-  container.style.boxConfig = 'border-box';
-  container.style.margin = '0 auto';
-  container.style.padding = '0';
 
+  // 5. Draw each action button
   actionsList.forEach((action) => {
-    if (!action || !action.name) return;
+    const actionKey = action?.key || action?.name;
+    if (!actionKey) return;
 
-    // Check visibility filter: action.show can be a boolean or (rowData, row) => boolean
-    if (typeof action.show === 'function' && !action.show(rowData, row)) {
-      return;
-    }
-    if (action.show === false) {
-      return;
-    }
-
-    const defaultColor = getDefaultActionColor(action.name);
-    const color = action.color || defaultColor.color;
-    const hoverBg = action.hoverBg || defaultColor.hoverBg;
-    const title = action.title || action.label || action.name;
-    const isDisabled = typeof action.disabled === 'function' ? action.disabled(rowData, row) : Boolean(action.disabled);
+    const defaultStyle = getDefaultActionColor(actionKey);
+    const color = action.color || defaultStyle.color;
+    const title = action.title || action.label || actionKey;
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `action-btn action-${action.name}-btn ${action.className || ''}`.trim();
-    btn.setAttribute('data-action', action.name);
-    btn.setAttribute('data-row', String(row));
+    btn.className = `action-btn action-${actionKey}-btn`;
+    btn.setAttribute('data-action', actionKey);
     btn.setAttribute('title', title);
-    btn.setAttribute('aria-label', title);
-
-    if (isDisabled) {
-      btn.setAttribute('disabled', 'disabled');
-      btn.style.opacity = '0.4';
-      btn.style.cursor = 'not-allowed';
-    } else {
-      btn.style.cursor = 'pointer';
-      btn.onmouseover = () => {
-        btn.style.backgroundColor = hoverBg;
-      };
-      btn.onmouseout = () => {
-        btn.style.backgroundColor = 'transparent';
-      };
-    }
-
-    // Standard styling for clean grid alignment
     btn.style.background = 'transparent';
     btn.style.border = 'none';
+    btn.style.cursor = 'pointer';
     btn.style.padding = '3px';
-    btn.style.margin = '0';
-    btn.style.width = '22px';
-    btn.style.height = '22px';
+    btn.style.color = color;
     btn.style.display = 'inline-flex';
     btn.style.alignItems = 'center';
     btn.style.justifyContent = 'center';
-    btn.style.verticalAlign = 'middle';
-    btn.style.lineHeight = '1';
-    btn.style.color = color;
-    btn.style.borderRadius = '4px';
-    btn.style.transition = 'background-color 0.15s ease, transform 0.1s ease';
 
-    // SVG icon content
+    // Insert SVG icon
     btn.innerHTML = resolveActionIconSvg(action, rowData, row);
 
     container.appendChild(btn);
@@ -272,100 +230,28 @@ try {
 }
 
 /**
- * Normalizes user actions list into a standard configuration array.
- */
-const normalizeActions = (actionsInput, isAdmin = true) => {
-  // Case A: Array of action objects
-  if (Array.isArray(actionsInput)) {
-    return actionsInput;
-  }
-
-  // Case B: Legacy object shorthand, e.g. { view: true, edit: true, delete: true }
-  if (actionsInput && typeof actionsInput === 'object') {
-    const list = [];
-    if (actionsInput.scale) {
-      list.push({ name: 'scale', icon: 'scale', title: 'View Scales' });
-    }
-    if (actionsInput.view) {
-      list.push({ name: 'view', icon: 'view', title: 'View details' });
-    }
-    if (actionsInput.edit && isAdmin) {
-      list.push({ name: 'edit', icon: 'edit', title: 'Edit row' });
-    }
-    if (actionsInput.delete && isAdmin) {
-      list.push({ name: 'delete', icon: 'delete', title: 'Delete row' });
-    }
-    return list;
-  }
-
-  return [];
-};
-
-/**
- * Calculates responsive width based on number of rendered icons.
- */
-const calculateActionColumnWidth = (actionCount) => {
-  if (actionCount <= 1) return 56;
-  if (actionCount === 2) return 80;
-  if (actionCount === 3) return 108;
-  return Math.max(56, actionCount * 28 + 24);
-};
-
-/**
  * Creates a flexible Handsontable column definition for Actions.
- * Works just like other special columns (date, dropdown, numeric).
  *
- * Usage Examples:
- *
- * 1. Array of actions:
- *    createActionsColumn([
- *      { name: 'scale', icon: 'scale', title: 'Scales Tier' },
- *      { name: 'edit',  icon: 'edit',  title: 'Edit' },
- *    ])
- *
- * 2. Configuration Object:
- *    createActionsColumn({
- *      label: 'Actions',
- *      width: 90,
- *      actions: [
- *        { name: 'scale', icon: 'scale', title: 'View Scales' }
- *      ]
- *    })
- *
- * 3. Legacy Signature:
- *    createActionsColumn(isAdmin, { view: true, edit: true })
- *
- * @param {Array|Object|boolean} actionsOrIsAdmin - Actions list or legacy isAdmin flag
+ * @param {Array|Object} actionsInput - Array of action items: [{ name: 'scale', title: '...' }]
  * @param {Object} [options={}] - Additional column overrides (width, label, etc.)
  * @returns {Object} Handsontable column configuration
  */
-export const createActionsColumn = (actionsOrIsAdmin, options = {}) => {
-  let normalizedActions = [];
-  let colOptions = options;
+export const createActionsColumn = (actionsInput = [], options = {}) => {
+  // Support either array: ([...], options) or config object: ({ actions: [...], width: 80 })
+  const actions = Array.isArray(actionsInput)
+    ? actionsInput
+    : (actionsInput?.actions || []);
+  const colOptions = Array.isArray(actionsInput) ? options : (actionsInput || {});
 
-  if (typeof actionsOrIsAdmin === 'boolean') {
-    // Legacy signature: createActionsColumn(isAdmin, { view: true, edit: true })
-    const isAdmin = actionsOrIsAdmin;
-    const actionConfig = options || {};
-    normalizedActions = normalizeActions(actionConfig, isAdmin);
-    colOptions = typeof options.options === 'object' ? options.options : {};
-  } else if (Array.isArray(actionsOrIsAdmin)) {
-    // Standard signature: createActionsColumn([...actions], options)
-    normalizedActions = actionsOrIsAdmin;
-  } else if (actionsOrIsAdmin && typeof actionsOrIsAdmin === 'object') {
-    // Object signature: createActionsColumn({ actions: [...], width: 80 })
-    normalizedActions = normalizeActions(actionsOrIsAdmin.actions || actionsOrIsAdmin);
-    colOptions = actionsOrIsAdmin;
-  }
+  const width = colOptions.width || (actions.length > 1 ? 80 : 68);
+  const label = colOptions.label || colOptions.title || 'Actions';
 
-  const width = colOptions.width || calculateActionColumnWidth(normalizedActions.length);
-  const label = colOptions.label !== undefined ? colOptions.label : (colOptions.title || 'Actions');
-
-  const colDef = {
+  return {
     id: colOptions.id || 'actions',
+    data: null, // Essential: tells Handsontable this column doesn't read array row data
     label,
     title: label,
-    actions: normalizedActions,
+    actions,
     renderer: actionsColumnRenderer,
     readOnly: true,
     editor: false,
@@ -373,15 +259,9 @@ export const createActionsColumn = (actionsOrIsAdmin, options = {}) => {
     className: 'htCenter htMiddle',
     width,
     manualColumnResize: false,
+    isActionsColumn: true,
     ...colOptions,
   };
-
-  // Only assign data if provided in colOptions, avoiding undefined string key on 2D array rows
-  if (colOptions.data !== undefined) {
-    colDef.data = colOptions.data;
-  }
-
-  return colDef;
 };
 
 export default createActionsColumn;
