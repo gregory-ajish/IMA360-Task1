@@ -704,7 +704,6 @@ export const SalesSummaryPage = ({ mode, toggleMode }) => {
               autoWrapRow={true}
               autoWrapCol={true}
               afterSelectionEnd={handleAfterSelectionEnd}
-              licenseKey="non-commercial-and-evaluation"
               isDark={isDark}
               beforeColumnSort={handleBeforeColumnSort}
               afterChange={handleAfterChange}

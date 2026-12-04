@@ -66,7 +66,7 @@ A modern, responsive, and secure Enterprise Application Portal built with **Reac
 | **Build Tool** | [Vite 8](https://vitejs.dev/) | Fast development server & production bundler |
 | **UI Components** | [Material UI (MUI v9)](https://mui.com/) | Enterprise component design system |
 | **Icons** | [@mui/icons-material](https://mui.com/material-ui/material-icons/) | Vector iconography |
-| **Data Grid / Spreadsheet**| [Handsontable](https://handsontable.com/) | High-performance interactive data grid |
+| **Data Grid / Spreadsheet**| [Handsontable](https://handsontable.com/) | High-performance interactive data grid (`handsontable@19.0.0`, `@handsontable/react-wrapper`) — see [SheetBar Docs](docs/SHEET_BAR.md) |
 | **Routing** | [React Router DOM v7](https://reactrouter.com/) | Client-side routing with route protection |
 | **Forms & Validation** | [React Hook Form](https://react-hook-form.com/) + [Yup](https://github.com/jquense/yup) | Performant, schema-based form management |
 | **Notifications** | [React-Toastify](https://fkhadra.github.io/react-toastify/) | Customizable toast notifications |

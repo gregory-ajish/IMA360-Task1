@@ -15,7 +15,7 @@ import React, {
   useImperativeHandle,
 } from 'react';
 import { Box, Typography, CircularProgress } from '@mui/material';
-import { HotTable } from '@handsontable/react';
+import { HotTable } from '@handsontable/react-wrapper';
 import { registerAllModules } from 'handsontable/registry';
 import { registerCellType } from 'handsontable/cellTypes';
 import { Filters } from 'handsontable/plugins/filters';
@@ -39,7 +39,10 @@ try {
   // Guard if already registered
 }
 
-// ── Handsontable TrimRows & ConditionCollection Null Safeguards ─────────────
+// ── Web Worker Compatibility Safeguard ───────────────────────────────────────
+// When using a background Web Worker to filter/trim rows, Handsontable's internal
+// plugins can throw null-pointer errors if state is destroyed during rapid re-renders.
+// These defensive stubs ensure the Web Worker pipeline operates smoothly without UI crashes.
 const SAFE_FILTERING_STATES_STUB = Object.freeze({
   getEntries: () => [],
   getValueAtIndex: () => undefined,
@@ -96,6 +99,9 @@ if (Filters && Filters.prototype && !Filters.prototype.__patchedForNullEntries) 
 export { deleteButtonRenderer } from './renderers';
 export { createActionsColumn, actionsColumnRenderer } from './actionsColumn';
 
+const DEFAULT_LICENSE_KEY =
+  import.meta.env.VITE_HANDSONTABLE_LICENSE_KEY || 'non-commercial-and-evaluation';
+
 export const HandsontableSheet = forwardRef(function HandsontableSheet(
   {
     dataset = [],
@@ -131,9 +137,10 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     manualRowResize = true,
     autoWrapRow = true,
     autoWrapCol = true,
-    licenseKey = 'non-commercial-and-evaluation',
+    licenseKey = DEFAULT_LICENSE_KEY,
     actions = [],
     onAction,
+    onActionClick,
     onViewRow,
     onEditRow,
     onDeleteRow,
@@ -147,6 +154,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     outsideClickDeselects = false,
     selectionMode = 'multiple',
     useWorker = true,
+    sheetsBar,
     onFilterComplete,
     onSortComplete,
     onDataLoaded,
@@ -155,12 +163,19 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
   },
   ref
 ) {
+  const hasSheetsBar = Boolean(sheetsBar);
+  const hasDeclaredWorkbook = Boolean(
+    sheetsBar && typeof sheetsBar === 'object' && Array.isArray(sheetsBar.sheets)
+  );
+  const effectiveUseWorker = Boolean(useWorker && !hasSheetsBar);
+
   const innerHotRef = useRef(null);
   useImperativeHandle(ref, () => innerHotRef.current);
-
   const workerRef = useRef(null);
-  const [data, setData] = useState(() => (useWorker ? [] : dataset));
-  const [isLoading, setIsLoading] = useState(() => (externalIsLoading !== undefined ? externalIsLoading : (useWorker ? true : false)));
+  const [data, setData] = useState(() => (effectiveUseWorker ? [] : dataset));
+  const [isLoading, setIsLoading] = useState(() =>
+    externalIsLoading !== undefined ? externalIsLoading : effectiveUseWorker
+  );
   const [isProcessing, setIsProcessing] = useState(false);
 
   const [_hasMore, setHasMore] = useState(true);
@@ -184,7 +199,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
   // Web Worker Management
   // ──────────────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!useWorker) {
+    if (!effectiveUseWorker) {
       setData(dataset);
       setIsLoading(false);
       setTotalFilteredRows(totalRows || dataset.length);
@@ -285,11 +300,11 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     return () => {
       if (worker) worker.terminate();
     };
-  }, [useWorker]);
+  }, [effectiveUseWorker]);
 
   // Update worker dataset if parent changes dataset or totalRows
   useEffect(() => {
-    if (!useWorker) {
+    if (!effectiveUseWorker) {
       setData(dataset);
       return;
     }
@@ -318,7 +333,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
       }
 
       // 2. Sync settled data to Web Worker asynchronously
-      if (useWorker && workerRef.current && changes && changes.length > 0) {
+      if (effectiveUseWorker && workerRef.current && changes && changes.length > 0) {
         if (source !== 'loadData' && source !== 'worker') {
           setTimeout(() => {
             const hot = innerHotRef.current?.hotInstance;
@@ -338,7 +353,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
         }
       }
     },
-    [useWorker, customAfterChange, renderAllRows]
+    [effectiveUseWorker, customAfterChange, renderAllRows]
   );
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -364,7 +379,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
         return false;
       }
 
-      if (!useWorker) {
+      if (!effectiveUseWorker) {
         return true;
       }
 
@@ -425,7 +440,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
 
       return false;
     },
-    [columns, visibleColumnsList, isAdmin, batchSize, customBeforeColumnSort, useWorker]
+    [columns, visibleColumnsList, isAdmin, batchSize, customBeforeColumnSort, effectiveUseWorker]
   );
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -438,7 +453,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
         if (customResult === false) return false;
       }
 
-      if (!useWorker) {
+      if (!effectiveUseWorker) {
         return true;
       }
 
@@ -454,7 +469,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
       }
       return false;
     },
-    [batchSize, useWorker, customBeforeFilter]
+    [batchSize, effectiveUseWorker, customBeforeFilter]
   );
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -524,63 +539,36 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
       }
     }
 
-    // 1. Detect if an action button was clicked
+    // ── 1. Check if user clicked an action button inside an Actions column ──
     const targetElement = event?.target;
-    const actionBtn = targetElement && targetElement.closest ? targetElement.closest('[data-action], .action-btn, .rt-delete-btn') : null;
+    const actionBtn = targetElement && targetElement.closest
+      ? targetElement.closest('[data-action], .action-btn, .rt-delete-btn')
+      : null;
 
-    const colDef = visibleColumnsList?.[colIndex] ?? columns?.[colIndex];
-
-    const isActionCol =
-      Boolean(actionBtn) ||
-      (colDef && (colDef.type === 'actions' || colDef.id === 'actions' || colDef.actions)) ||
-      (actionColumnIndex !== undefined && colIndex === actionColumnIndex) ||
-      (onDeleteRow && columns && colIndex === columns.length - 1);
-
-    if (actionBtn || (isActionCol && targetElement?.closest?.('button'))) {
+    if (actionBtn) {
+      // Step A: Stop cell selection and prevent spreadsheet from entering edit mode
       if (event) {
         event.stopImmediatePropagation?.();
         event.preventDefault?.();
       }
 
-      // Determine action name from data attribute or legacy class
-      let actionName = actionBtn?.getAttribute('data-action');
-      if (!actionName) {
-        if (targetElement.closest('.action-scale-btn')) {
-          actionName = 'scale';
-        } else if (targetElement.closest('.action-view-btn') || targetElement.closest('.rt-view-btn')) {
-          actionName = 'view';
-        } else if (targetElement.closest('.action-edit-btn') || targetElement.closest('.rt-edit-btn')) {
-          actionName = 'edit';
-        } else if (targetElement.closest('.action-delete-btn') || targetElement.closest('.rt-delete-btn')) {
-          actionName = 'delete';
-        } else {
-          actionName = 'click';
-        }
+      // Step B: Read the action name (e.g. "scale", "delete") from the button's data-action attribute
+      const actionName =
+        actionBtn.getAttribute('data-action') ||
+        (actionBtn.classList.contains('action-scale-btn') ? 'scale' : null) ||
+        (actionBtn.classList.contains('rt-delete-btn') ? 'delete' : 'click');
+
+      // Step C: Send the event and row data to the Parent Page
+      if (onActionClick) {
+        onActionClick(actionName, rowData, rowIndex, event);
       }
-
-      // 1. Find action definition from column or table props
-      const colActions = colDef?.actions || actions || [];
-      const matchedAction = Array.isArray(colActions)
-        ? colActions.find((a) => a.name === actionName)
-        : null;
-
-      // 2. Call action-specific onClick if defined on the action object
-      if (matchedAction && typeof matchedAction.onClick === 'function') {
-        matchedAction.onClick(rowData, rowIndex, event);
-      }
-
-      // 3. Call table-level onAction callback
       if (onAction) {
         onAction(actionName, rowData, rowIndex, event);
       }
 
-      // 4. Backward-compatible individual handlers
+      // Backward-compatible individual handler for delete
       if (actionName === 'delete' && onDeleteRow) {
         onDeleteRow(rowIndex, rowData);
-      } else if (actionName === 'view' && onViewRow) {
-        onViewRow(rowData, rowIndex);
-      } else if (actionName === 'edit' && onEditRow) {
-        onEditRow(rowData, rowIndex);
       }
 
       return;
@@ -672,43 +660,44 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
               })()
             )}
             <HotTable
-            ref={innerHotRef}
-            data={data}
-            columns={columns}
-            colHeaders={processedColHeaders}
-            rowHeaders={rowHeaders}
-            height={height}
-            width={width}
-            stretchH={stretchH}
-            renderAllRows={renderAllRows}
-            viewportRowRenderingOffset={viewportRowRenderingOffset}
-            renderAllColumns={renderAllColumns}
-            viewportColumnRenderingOffset={viewportColumnRenderingOffset}
-            rowHeights={rowHeights}
-            autoRowSize={autoRowSize}
-            autoColumnSize={autoColumnSize}
-            className={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
-            themeName={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
-            columnSorting={columnSorting}
-            filters={filters}
-            dropdownMenu={dropdownMenu}
-            contextMenu={contextMenu}
-            manualColumnResize={manualColumnResize}
-            manualRowResize={manualRowResize}
-            autoWrapRow={autoWrapRow}
-            autoWrapCol={autoWrapCol}
-            licenseKey={licenseKey}
-            outsideClickDeselects={outsideClickDeselects}
-            selectionMode={selectionMode}
-            beforeColumnSort={handleBeforeColumnSort}
-            beforeFilter={handleBeforeFilter}
-            afterChange={handleAfterChange}
-            afterScrollVertically={handleAfterScrollVertically}
-            afterOnCellMouseDown={handleCellMouseDown}
-            {...restProps}
-          />
-        </>
-      )}
+              ref={innerHotRef}
+              {...(hasDeclaredWorkbook ? {} : { data })}
+              {...(sheetsBar !== undefined ? { sheetsBar } : {})}
+              columns={columns}
+              colHeaders={processedColHeaders}
+              rowHeaders={rowHeaders}
+              height={height}
+              width={width}
+              stretchH={stretchH}
+              renderAllRows={renderAllRows}
+              viewportRowRenderingOffset={viewportRowRenderingOffset}
+              renderAllColumns={renderAllColumns}
+              viewportColumnRenderingOffset={viewportColumnRenderingOffset}
+              rowHeights={rowHeights}
+              autoRowSize={autoRowSize}
+              autoColumnSize={autoColumnSize}
+              className={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
+              themeName={isDark ? 'ht-theme-main-dark' : 'ht-theme-main'}
+              columnSorting={columnSorting}
+              filters={filters}
+              dropdownMenu={dropdownMenu}
+              contextMenu={contextMenu}
+              manualColumnResize={manualColumnResize}
+              manualRowResize={manualRowResize}
+              autoWrapRow={autoWrapRow}
+              autoWrapCol={autoWrapCol}
+              licenseKey={licenseKey}
+              outsideClickDeselects={outsideClickDeselects}
+              selectionMode={selectionMode}
+              beforeColumnSort={handleBeforeColumnSort}
+              beforeFilter={handleBeforeFilter}
+              afterChange={handleAfterChange}
+              afterScrollVertically={handleAfterScrollVertically}
+              afterOnCellMouseDown={handleCellMouseDown}
+              {...restProps}
+            />
+          </>
+        )}
       </WidgetErrorBoundary>
     </Box>
   );

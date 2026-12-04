@@ -55,6 +55,7 @@ import {
   INITIAL_CONTRACT_LEDGER_DATA,
   PLAN_TIERS,
 } from './ContractLedgerPage';
+import { loadContractWorkbookSheets } from './contractLedgerSheets';
 
 
 // ─── Details Card Handsontable Column Definitions (7 Columns from Mockup) ───
@@ -228,6 +229,14 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
     const hot = detailsHotRef.current?.hotInstance;
     if (!hot) return;
 
+    const sheetsPlugin = hot.getPlugin?.('sheetsBar');
+    if (sheetsPlugin?.isEnabled?.()) {
+      const activeSheet = sheetsPlugin.getSheets().find((s) => s.isActive);
+      if (activeSheet && activeSheet.name !== 'Details') {
+        return;
+      }
+    }
+
     const totalRows = hot.countRows();
 
     // Check if row is completely empty across all 7 columns
@@ -341,6 +350,25 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
   // Reusable Delete ref for Details table
   const detailsDeleteRef = useRef(null);
 
+  // Mutable workbook sheets array for Handsontable SheetsBar (initialized once via useState for reference stability)
+  const [workbookSheets] = useState(() =>
+    loadContractWorkbookSheets(rowIndex + 1, detailsData, {
+      readOnly: false,
+      padDetailsRows: (rows) => [...rows, ...createSpareRows(SPARE_ROWS_COUNT)],
+    })
+  );
+
+  const sheetsBarConfig = useMemo(
+    () => ({
+      sheets: workbookSheets,
+      activeSheet: 0,
+      controls: true,
+      paging: true,
+      position: 'bottom',
+    }),
+    [workbookSheets]
+  );
+
   // Visible & hidden columns state for details table
   const [visibleDetailsColumns, setVisibleDetailsColumns] = useState(() => {
     try {
@@ -417,22 +445,45 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
 
   const handleDetailsDeleteRows = (indicesToDelete) => {
     const indicesSet = new Set(indicesToDelete);
+    const hot = detailsHotRef.current?.hotInstance;
+    if (hot) {
+      const sourceRows = hot.getSourceData ? hot.getSourceData() : hot.getData();
+      const filteredRows = sourceRows.filter((_, i) => !indicesSet.has(i));
+      hot.loadData(filteredRows);
+
+      const sheetsPlugin = hot.getPlugin?.('sheetsBar');
+      const activeSheet = sheetsPlugin?.isEnabled?.()
+        ? sheetsPlugin.getSheets().find((s) => s.isActive)
+        : null;
+      if (!activeSheet || activeSheet.name === 'Details') {
+        setDetailsData(filteredRows);
+      }
+      return;
+    }
     setDetailsData((prev) => prev.filter((_, i) => !indicesSet.has(i)));
   };
 
   const handleDetailsApplyBulkUpdate = (updates) => {
     if (!updates || updates.length === 0) return;
-    setDetailsData((prev) =>
-      prev.map((row) => {
-        const isBlank = !row || row.every((c) => c === null || c === undefined || String(c).trim() === '');
-        if (isBlank) return row;
-        const newRow = [...row];
-        updates.forEach(({ colIndex, val }) => {
-          newRow[colIndex] = val;
-        });
-        return newRow;
-      })
-    );
+    const hot = detailsHotRef.current?.hotInstance;
+    const sheetsPlugin = hot?.getPlugin?.('sheetsBar');
+    const activeSheet = sheetsPlugin?.isEnabled?.()
+      ? sheetsPlugin.getSheets().find((s) => s.isActive)
+      : null;
+
+    if (!activeSheet || activeSheet.name === 'Details') {
+      setDetailsData((prev) =>
+        prev.map((row) => {
+          const isBlank = !row || row.every((c) => c === null || c === undefined || String(c).trim() === '');
+          if (isBlank) return row;
+          const newRow = [...row];
+          updates.forEach(({ colIndex, val }) => {
+            newRow[colIndex] = val;
+          });
+          return newRow;
+        })
+      );
+    }
     toast.success(
       `Bulk updated ${updates.map((u) => u.label).join(' & ')} across details records!`
     );
@@ -465,14 +516,41 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
       localStorage.setItem(CONTRACT_LEDGER_STORAGE_KEY, JSON.stringify(nextDataset));
       setDataset(nextDataset);
 
-      // Save details table non-blank rows
+      // Save details table non-blank rows & full workbook sheets
       const hot = detailsHotRef.current?.hotInstance;
       if (hot) {
-        const rawRows = hot.getData();
-        const nonBlankRows = rawRows.filter((r) =>
-          r && r.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
-        );
-        localStorage.setItem(`contract_details_${rowIndex + 1}`, JSON.stringify(nonBlankRows));
+        const sheetsPlugin = hot.getPlugin?.('sheetsBar');
+        if (sheetsPlugin?.isEnabled?.()) {
+          const allSheets = sheetsPlugin.getSheets();
+          const detailsSheet = allSheets.find((s) => s.name === 'Details') || allSheets[0];
+          const rawDetails = detailsSheet
+            ? sheetsPlugin.getSheetData(detailsSheet.id) || []
+            : hot.getData();
+          const nonBlankDetails = rawDetails.filter(
+            (r) => r && r.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
+          );
+          localStorage.setItem(`contract_details_${rowIndex + 1}`, JSON.stringify(nonBlankDetails));
+
+          const serializedWorkbook = allSheets.map((sheet) => {
+            const sheetRows = sheetsPlugin.getSheetData(sheet.id) || [];
+            const cleanedRows =
+              sheet.name === 'Details'
+                ? sheetRows.filter(
+                    (r) =>
+                      r &&
+                      r.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
+                  )
+                : sheetRows;
+            return { name: sheet.name, data: cleanedRows };
+          });
+          localStorage.setItem(`contract_sheets_${rowIndex + 1}`, JSON.stringify(serializedWorkbook));
+        } else {
+          const rawRows = hot.getData();
+          const nonBlankRows = rawRows.filter(
+            (r) => r && r.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
+          );
+          localStorage.setItem(`contract_details_${rowIndex + 1}`, JSON.stringify(nonBlankRows));
+        }
       }
     } catch (e) {
       console.error('Failed to save to localStorage:', e);
@@ -857,7 +935,7 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
               isDark={isDark}
             />
 
-            {/* Details Handsontable with mockup columns, spare row & upward compaction */}
+            {/* Details Handsontable with SheetsBar workbook tabs, spare rows & upward compaction */}
             <HandsontableSheet
               ref={detailsHotRef}
               dataset={detailsData}
@@ -865,10 +943,11 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
               columns={detailsColumns}
               colHeaders={detailsColHeaders}
               visibleColumnsList={visibleDetailsColumns}
+              sheetsBar={sheetsBarConfig}
               rowHeaders={true}
               selectionMode="multiple"
               outsideClickDeselects={false}
-              height={320}
+              height={380}
               width="100%"
               stretchH="all"
               minSpareRows={0}
@@ -881,7 +960,6 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
               afterSelectionEnd={handleDetailsAfterSelectionEnd}
               isDark={isDark}
               isAdmin={isAdmin}
-              licenseKey="non-commercial-and-evaluation"
             />
           </Collapse>
         </Paper>

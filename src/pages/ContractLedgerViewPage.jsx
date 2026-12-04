@@ -12,7 +12,7 @@
 //     3. Action Bar   — "Back to Ledger" and "Edit Record" buttons placed outside cards.
 // ============================================================================
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 
 // Material-UI layout and UI components
@@ -49,6 +49,7 @@ import {
   CONTRACT_LEDGER_STORAGE_KEY,
   INITIAL_CONTRACT_LEDGER_DATA,
 } from './ContractLedgerPage';
+import { loadContractWorkbookSheets } from './contractLedgerSheets';
 
 
 // ─── Details Card Handsontable Column Definitions (All 7 Read-Only) ─────────
@@ -194,6 +195,24 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
     }
     return INITIAL_FILLED_ROWS;
   });
+
+  // Mutable workbook sheets array for read-only Handsontable SheetsBar
+  const [workbookSheets] = useState(() =>
+    loadContractWorkbookSheets(rowIndex + 1, detailsData, {
+      readOnly: true,
+    })
+  );
+
+  const sheetsBarConfig = useMemo(
+    () => ({
+      sheets: workbookSheets,
+      activeSheet: 0,
+      controls: false,
+      paging: true,
+      position: 'bottom',
+    }),
+    [workbookSheets]
+  );
 
   // Logout handler
   const handleLogout = () => {
@@ -538,15 +557,16 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
           <Collapse in={detailsOpen}>
             <Divider sx={{ mb: 1.25, borderColor: isDark ? blcColors.darkBorder : '#f1f5f9' }} />
 
-            {/* Read-Only Handsontable */}
+            {/* Read-Only Handsontable with SheetsBar */}
             <HandsontableSheet
               ref={detailsHotRef}
               dataset={detailsData}
               totalRows={detailsData.length}
               columns={DETAILS_VIEW_COLUMNS}
               colHeaders={DETAILS_COL_HEADERS}
+              sheetsBar={sheetsBarConfig}
               rowHeaders={false}
-              height={320}
+              height={380}
               width="100%"
               stretchH="all"
               minSpareRows={0}
@@ -556,7 +576,6 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
               readOnly={true}
               isDark={isDark}
               isAdmin={isAdmin}
-              licenseKey="non-commercial-and-evaluation"
             />
           </Collapse>
         </Paper>

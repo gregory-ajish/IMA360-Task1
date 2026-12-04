@@ -38,6 +38,10 @@ export const AppDialog = ({
   isDark: forcedIsDark,
   zIndex,
   contentSx,
+  paperSx,
+  headerSx,
+  actionsSx,
+  closeBtnSx,
 }) => {
   const theme = useTheme();
   const isDark = forcedIsDark !== undefined ? forcedIsDark : theme.palette.mode === 'dark';
@@ -61,6 +65,7 @@ export const AppDialog = ({
               ? '0 24px 64px rgba(0,0,0,0.7)'
               : '0 20px 50px rgba(15,23,42,0.12)',
             overflow: 'hidden',
+            ...paperSx,
           },
         },
       }}
@@ -75,6 +80,7 @@ export const AppDialog = ({
             px: 2.5,
             py: 2,
             borderBottom: `1px solid ${isDark ? blcColors.darkBorder : '#f1f5f9'}`,
+            ...headerSx,
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
@@ -112,17 +118,21 @@ export const AppDialog = ({
               )}
 
               {subtitle && (
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    color: isDark ? '#94a3b8' : '#64748b',
-                    fontSize: '0.78rem',
-                    mt: 0.25,
-                  }}
-                >
-                  {subtitle}
-                </Typography>
+                typeof subtitle === 'string' ? (
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      display: 'block',
+                      color: isDark ? '#94a3b8' : '#64748b',
+                      fontSize: '0.78rem',
+                      mt: 0.25,
+                    }}
+                  >
+                    {subtitle}
+                  </Typography>
+                ) : (
+                  subtitle
+                )
               )}
             </Box>
           </Box>
@@ -138,6 +148,7 @@ export const AppDialog = ({
                   bgcolor: isDark ? 'rgba(255,255,255,0.08)' : '#f1f5f9',
                   color: isDark ? '#ffffff' : '#0f172a',
                 },
+                ...closeBtnSx,
               }}
             >
               <CloseIcon fontSize="small" />
@@ -162,6 +173,7 @@ export const AppDialog = ({
             justifyContent: 'flex-end',
             alignItems: 'center',
             gap: 1.25,
+            ...actionsSx,
           }}
         >
           {actions}
