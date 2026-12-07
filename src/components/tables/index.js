@@ -1,6 +1,5 @@
 // src/components/tables/index.js
 export { HandsontableSheet, HandsontableSheet as DataTable, default } from './HandsontableSheet';
-export { AppHotTable } from './AppHotTable';
 export { HotTable } from '@handsontable/react-wrapper';
 export { DataTableToolbar } from './DataTableToolbar';
 export {

@@ -82,7 +82,9 @@ export const DashboardPage = ({ mode, toggleMode }) => {
       });
       return;
     }
-    if (app.id === 7 || app.title === 'Revenue Tracker') {
+    if (app.route) {
+      navigate(app.route);
+    } else if (app.id === 7 || app.title === 'Revenue Tracker') {
       navigate('/revenue-tracker');
     } else if (app.id === 50 || app.title === 'Weather') {
       navigate('/weather');
@@ -92,6 +94,8 @@ export const DashboardPage = ({ mode, toggleMode }) => {
       navigate('/customer-insights');
     } else if (app.id === 15 || app.title === 'Contract Ledger' || app.title === 'AI Copilot') {
       navigate('/contract-ledger');
+    } else if (app.id === 52 || app.title === 'Inventory Tracker') {
+      navigate('/inventory-tracker');
     } else {
       setToast({ open: true, message: `Launching "${app.title}"...`, severity: 'success' });
     }

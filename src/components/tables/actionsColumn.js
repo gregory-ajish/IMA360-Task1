@@ -2,7 +2,7 @@
 // ============================================================================
 // PURPOSE:
 //   Flexible, parent-controlled Actions column configuration and cell renderer
-//   for Handsontable data grids (HandsontableSheet / AppHotTable).
+//   for Handsontable data grids (HandsontableSheet).
 //
 // DESIGN PRINCIPLE:
 //   The table does NOT hardcode or decide what actions exist.

@@ -82,7 +82,13 @@ export const INITIAL_SLA_ROWS = [
 ];
 
 /**
- * Resolves per-sheet Handsontable settings overrides by sheet name.
+ * Creates a clean 2D array of empty rows sized to a sheet's column count.
+ */
+export const createEmptySheetRows = (colCount = 5, rowCount = 5) =>
+  Array.from({ length: rowCount }, () => Array.from({ length: colCount }, () => null));
+
+/**
+ * Resolves per-sheet Handsontable settings overrides by sheet name or template name.
  */
 export const getContractSheetSettings = (sheetName, { readOnly = false } = {}) => {
   if (sheetName === 'Payment Schedule') {
@@ -126,12 +132,15 @@ export const loadContractWorkbookSheets = (
   if (savedWorkbook) {
     return savedWorkbook.map((sheet) => {
       const name = sheet.name || 'Sheet';
+      const template = sheet.template || name;
       let rows = Array.isArray(sheet.data) ? sheet.data.map((r) => (Array.isArray(r) ? [...r] : r)) : [];
       if (name === 'Details' && typeof padDetailsRows === 'function') {
         rows = padDetailsRows(rows);
       }
-      const settings = getContractSheetSettings(name, { readOnly });
-      return settings ? { name, data: rows, settings } : { name, data: rows };
+      const settings = getContractSheetSettings(template, { readOnly });
+      return settings
+        ? { name, template, data: rows, settings }
+        : { name, template, data: rows };
     });
   }
 
@@ -139,15 +148,18 @@ export const loadContractWorkbookSheets = (
   return [
     {
       name: 'Details',
+      template: 'Details',
       data: detailsCopy,
     },
     {
       name: 'Payment Schedule',
+      template: 'Payment Schedule',
       data: INITIAL_PAYMENT_SCHEDULE_ROWS.map((r) => [...r]),
       settings: getContractSheetSettings('Payment Schedule', { readOnly }),
     },
     {
       name: 'SLA & Deliverables',
+      template: 'SLA & Deliverables',
       data: INITIAL_SLA_ROWS.map((r) => [...r]),
       settings: getContractSheetSettings('SLA & Deliverables', { readOnly }),
     },

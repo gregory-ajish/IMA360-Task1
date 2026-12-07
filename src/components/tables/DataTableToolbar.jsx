@@ -49,6 +49,7 @@ export const DataTableToolbar = ({
   showSavedViews = true,
   showViewManagement = true,
   sx = {},
+  deleteProps = {},
   children = null,
 }) => {
   const dispatch = useDispatch();
@@ -110,6 +111,7 @@ export const DataTableToolbar = ({
   return (
     <>
       <Box
+        data-hot-keep-selection="true"
         sx={{
           display: 'flex',
           justifyContent: 'flex-end',
@@ -140,6 +142,7 @@ export const DataTableToolbar = ({
             onDelete={onDelete}
             itemLabel={itemLabel}
             isDark={isDark}
+            {...deleteProps}
           />
         )}
 

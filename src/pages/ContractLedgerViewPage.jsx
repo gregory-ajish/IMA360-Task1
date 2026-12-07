@@ -180,28 +180,25 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
       ? currentRow[3]
       : currentRow[4] || currentRow[3] || '2024-01-01';
 
-  // Details card Handsontable dataset (loaded from localStorage or defaults)
-  const [detailsData] = useState(() => {
+  // Mutable workbook sheets array for read-only Handsontable SheetsBar (single source of truth)
+  const [workbookSheets] = useState(() => {
+    let initialDetailsRows = INITIAL_FILLED_ROWS;
     try {
       const stored = localStorage.getItem(`contract_details_${rowIndex + 1}`);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          initialDetailsRows = parsed;
         }
       }
     } catch (e) {
       console.warn('Failed to parse details rows:', e);
     }
-    return INITIAL_FILLED_ROWS;
-  });
 
-  // Mutable workbook sheets array for read-only Handsontable SheetsBar
-  const [workbookSheets] = useState(() =>
-    loadContractWorkbookSheets(rowIndex + 1, detailsData, {
+    return loadContractWorkbookSheets(rowIndex + 1, initialDetailsRows, {
       readOnly: true,
-    })
-  );
+    });
+  });
 
   const sheetsBarConfig = useMemo(
     () => ({
@@ -560,8 +557,6 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
             {/* Read-Only Handsontable with SheetsBar */}
             <HandsontableSheet
               ref={detailsHotRef}
-              dataset={detailsData}
-              totalRows={detailsData.length}
               columns={DETAILS_VIEW_COLUMNS}
               colHeaders={DETAILS_COL_HEADERS}
               sheetsBar={sheetsBarConfig}

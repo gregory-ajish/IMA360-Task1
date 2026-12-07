@@ -27,6 +27,7 @@ const CustomerInsightPage = lazyWithRetry(() => import('./pages/CustomerInsightP
 const ContractLedgerPage = lazyWithRetry(() => import('./pages/ContractLedgerPage').then((m) => ({ default: m.ContractLedgerPage })));
 const ContractLedgerEditPage = lazyWithRetry(() => import('./pages/ContractLedgerEditPage').then((m) => ({ default: m.ContractLedgerEditPage })));
 const ContractLedgerViewPage = lazyWithRetry(() => import('./pages/ContractLedgerViewPage').then((m) => ({ default: m.ContractLedgerViewPage })));
+const InventoryTrackerPage = lazyWithRetry(() => import('./pages/InventoryTrackerPage').then((m) => ({ default: m.InventoryTrackerPage })));
 
 /**
  * Lightweight loading indicator while an on-demand route chunk loads.
@@ -208,6 +209,16 @@ export default function App() {
                     element={
                       <ProtectedRoute>
                         <ContractLedgerViewPage mode={mode} toggleMode={toggleMode} />
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  {/* /inventory-tracker — Inventory Tracker interactive 7-column Handsontable page */}
+                  <Route
+                    path="/inventory-tracker"
+                    element={
+                      <ProtectedRoute>
+                        <InventoryTrackerPage mode={mode} toggleMode={toggleMode} />
                       </ProtectedRoute>
                     }
                   />
