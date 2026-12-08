@@ -262,40 +262,73 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
     toast.info('Columns reset to default view.');
   };
 
-  const handleAfterChange = useCallback((changes, source) => {
-    if (!changes || changes.length === 0) return;
-    if (source === 'loadData') return;
+  const syncRowReadOnlyMeta = useCallback((hot, physicalRow, isReadOnly) => {
+    if (!hot) return;
+    const visualRow = hot.toVisualRow ? hot.toVisualRow(physicalRow) : physicalRow;
+    if (visualRow === null || visualRow === undefined || visualRow < 0) return;
 
-    const hot = hotRef.current?.hotInstance;
-    let shouldRender = false;
-
-    changes.forEach(([visualRow, prop, oldVal, newVal]) => {
-      if (oldVal === newVal) return;
-      const physicalRow = hot?.toPhysicalRow ? hot.toPhysicalRow(visualRow) : visualRow;
-      if (physicalRow === null || physicalRow === undefined || physicalRow < 0) return;
-
-      if (prop === DELETE_COL_INDEX) {
-        if (newVal) {
-          deletedRowsRef.current.add(physicalRow);
-        } else {
-          deletedRowsRef.current.delete(physicalRow);
-        }
-        shouldRender = true;
-      } else {
-        editedRowsRef.current.add(physicalRow);
-        shouldRender = true;
-      }
-    });
-
-    if (shouldRender) {
-      setHasUnsavedChanges(
-        editedRowsRef.current.size > 0 || deletedRowsRef.current.size > 0
-      );
-      if (hot) {
-        requestAnimationFrame(() => hot.render());
-      }
+    const colCount = hot.countCols ? hot.countCols() : 0;
+    for (let c = 0; c < colCount; c++) {
+      const prop = hot.colToProp ? hot.colToProp(c) : c;
+      if (prop === SL_NO_COL_INDEX || prop === DELETE_COL_INDEX) continue;
+      hot.setCellMeta(visualRow, c, 'readOnly', isReadOnly);
     }
   }, []);
+
+  const handleBeforeChange = useCallback((changes, source) => {
+    if (!changes || changes.length === 0 || source === 'loadData') return true;
+    const hot = hotRef.current?.hotInstance;
+    // Block edits/pastes/clears to data cells on rows marked for deletion (recycle bin)
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const [visualRow, prop] = changes[i];
+      if (prop === DELETE_COL_INDEX) continue;
+      const physicalRow = hot?.toPhysicalRow ? hot.toPhysicalRow(visualRow) : visualRow;
+      if (deletedRowsRef.current.has(physicalRow)) {
+        changes.splice(i, 1);
+      }
+    }
+    return changes.length > 0;
+  }, []);
+
+  const handleAfterChange = useCallback(
+    (changes, source) => {
+      if (!changes || changes.length === 0) return;
+      if (source === 'loadData') return;
+
+      const hot = hotRef.current?.hotInstance;
+      let shouldRender = false;
+
+      changes.forEach(([visualRow, prop, oldVal, newVal]) => {
+        if (oldVal === newVal) return;
+        const physicalRow = hot?.toPhysicalRow ? hot.toPhysicalRow(visualRow) : visualRow;
+        if (physicalRow === null || physicalRow === undefined || physicalRow < 0) return;
+
+        if (prop === DELETE_COL_INDEX) {
+          const isDeleted = Boolean(newVal);
+          if (isDeleted) {
+            deletedRowsRef.current.add(physicalRow);
+          } else {
+            deletedRowsRef.current.delete(physicalRow);
+          }
+          syncRowReadOnlyMeta(hot, physicalRow, isDeleted);
+          shouldRender = true;
+        } else if (!deletedRowsRef.current.has(physicalRow)) {
+          editedRowsRef.current.add(physicalRow);
+          shouldRender = true;
+        }
+      });
+
+      if (shouldRender) {
+        setHasUnsavedChanges(
+          editedRowsRef.current.size > 0 || deletedRowsRef.current.size > 0
+        );
+        if (hot) {
+          requestAnimationFrame(() => hot.render());
+        }
+      }
+    },
+    [syncRowReadOnlyMeta]
+  );
 
   const handleCellClick = useCallback(
     (event, coords) => {
@@ -361,7 +394,10 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
     setDataset(nextRows);
     setHasUnsavedChanges(true);
     if (hot) {
-      requestAnimationFrame(() => hot.render());
+      requestAnimationFrame(() => {
+        indicesToDelete.forEach((physIdx) => syncRowReadOnlyMeta(hot, physIdx, true));
+        hot.render();
+      });
     }
     toast.info(
       `Marked ${indicesToDelete.length} row${indicesToDelete.length === 1 ? '' : 's'} for deletion. Click Save Changes to permanently remove.`
@@ -372,6 +408,9 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
     if (!updates || updates.length === 0) return;
     setDataset((prev) =>
       prev.map((row, idx) => {
+        if (deletedRowsRef.current.has(idx) || row?.[DELETE_COL_INDEX] === true) {
+          return row;
+        }
         const isBlank =
           !row || row.every((c) => c === null || c === undefined || String(c).trim() === '');
         if (isBlank) return row;
@@ -412,8 +451,10 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
     saveStoredJson(STORAGE_KEYS.dataset, remainingRows);
     setHasUnsavedChanges(false);
     if (hot) {
-      hot.render();
-      requestAnimationFrame(() => hot.render());
+      requestAnimationFrame(() => {
+        remainingRows.forEach((_, idx) => syncRowReadOnlyMeta(hot, idx, false));
+        hot.render();
+      });
     }
     toast.success(
       deletedCount > 0
@@ -440,11 +481,19 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
     setHasUnsavedChanges(false);
     const hot = hotRef.current?.hotInstance;
     if (hot) {
-      hot.render();
-      requestAnimationFrame(() => hot.render());
+      requestAnimationFrame(() => {
+        freshRows.forEach((_, idx) => syncRowReadOnlyMeta(hot, idx, false));
+        hot.render();
+      });
     }
     toast.info('Inventory demo data restored to defaults.');
   };
+
+  const getCellProperties = useCallback((row, _col, prop) => {
+    if (prop === SL_NO_COL_INDEX) return { readOnly: true };
+    if (prop === DELETE_COL_INDEX) return { readOnly: false };
+    return { readOnly: deletedRowsRef.current.has(row) };
+  }, []);
 
   const handleAfterRenderer = useCallback((TD, row) => {
     if (!TD) return;
@@ -558,9 +607,11 @@ export const InventoryTrackerPage = ({ mode, toggleMode }) => {
             manualRowResize={true}
             autoWrapRow={true}
             autoWrapCol={true}
+            beforeChange={handleBeforeChange}
             afterChange={handleAfterChange}
             onCellClick={handleCellClick}
             afterSelectionEnd={handleAfterSelectionEnd}
+            cells={getCellProperties}
             afterRenderer={handleAfterRenderer}
             sx={{
               '& .handsontable td.inv-edited-row': {

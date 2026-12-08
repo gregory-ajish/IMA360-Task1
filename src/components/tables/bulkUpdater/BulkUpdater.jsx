@@ -249,6 +249,10 @@ export const BulkUpdater = ({
       for (let r = 0; r < rowCount; r++) {
         if (isRowEmpty(r)) continue; // Never update blank spare rows!
         updates.forEach(({ colIndex, val }) => {
+          const visualCol = hot.propToCol ? hot.propToCol(colIndex) : colIndex;
+          if (hot.getCellMeta && hot.getCellMeta(r, visualCol)?.readOnly) {
+            return; // Respect read-only cells (e.g. ID or recycle-bin rows)
+          }
           changes.push([r, colIndex, val]);
         });
       }
