@@ -19,10 +19,6 @@ import {
   Container,
   Paper,
   Typography,
-  TextField,
-  FormControl,
-  Select,
-  MenuItem,
   Divider,
   IconButton,
   Collapse,
@@ -30,8 +26,6 @@ import {
 
 // Centralized App Icons
 import {
-  SaveIcon,
-  ResetIcon,
   KeyboardArrowDownIcon,
 } from '../icons';
 
@@ -44,9 +38,14 @@ import { blcColors, typographyTokens } from '../theme';
 import { useAuth } from '../context/AuthContext';
 
 // Common Components
-import { PageHeader } from '../components/common/PageHeader';
+import {
+  PageHeader,
+  AppTextField,
+  AppSelect,
+  AppDatePicker,
+  AppFormActions,
+} from '../components/common';
 import { Navbar } from '../components/dashboard/Navbar';
-import { AppButton } from '../components/common/AppButton';
 import { HandsontableSheet, DataTableToolbar } from '../components/tables';
 
 // Data tokens & shared storage key
@@ -774,115 +773,41 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
                 width: '100%',
               }}
             >
-              {/* 1. Plan Tier (Dropdown) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Plan Tier
-                </Typography>
-                <FormControl fullWidth size="small">
-                  <Select
-                    value={planTier}
-                    onChange={(e) => setPlanTier(e.target.value)}
-                    sx={{
-                      bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                      borderRadius: '8px',
-                    }}
-                  >
-                    {PLAN_TIERS.map((tier) => (
-                      <MenuItem key={tier} value={tier}>
-                        {tier}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Box>
+              <AppSelect
+                label="Plan Tier"
+                value={planTier}
+                onChange={(e) => setPlanTier(e.target.value)}
+                options={PLAN_TIERS}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 2. Annual ARR ($) (Number Input) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Annual ARR ($)
-                </Typography>
-                <TextField
-                  type="number"
-                  size="small"
-                  fullWidth
-                  value={annualArr}
-                  onChange={(e) => setAnnualArr(e.target.value)}
-                  placeholder="e.g. 128000"
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Annual ARR ($)"
+                type="number"
+                value={annualArr}
+                onChange={(e) => setAnnualArr(e.target.value)}
+                placeholder="e.g. 128000"
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 3. Company Name (Text Input) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Company Name
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  placeholder="Company name here"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Company Name"
+                placeholder="Company name here"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 4. Join Date (Datepicker) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Join Date
-                </Typography>
-                <TextField
-                  type="date"
-                  size="small"
-                  fullWidth
-                  value={joinDate}
-                  onChange={(e) => setJoinDate(e.target.value)}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppDatePicker
+                label="Join Date"
+                value={joinDate}
+                onChange={(e) => setJoinDate(e.target.value)}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
             </Box>
           </Collapse>
         </Paper>
@@ -994,59 +919,14 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
         </Paper>
 
         {/* ── STICKY SAVE AND CANCEL BUTTONS (FLOATING WITHOUT SEPARATE FOOTER BAR) ── */}
-        <Box
-          sx={{
-            position: 'sticky',
-            bottom: 24,
-            zIndex: 100,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 1.5,
-            mt: 3,
-            pb: 1,
-            pointerEvents: 'none',
-            '& > *': {
-              pointerEvents: 'auto',
-            },
-          }}
-        >
-          <AppButton
-            variant="primary"
-            onClick={handleSave}
-            startIcon={<SaveIcon />}
-            sx={{
-              px: 3.5,
-              py: 1,
-              borderRadius: '8px',
-              bgcolor: blcColors.navyAccent,
-              fontWeight: 600,
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
-              '&:hover': { bgcolor: '#1d4ed8' },
-            }}
-          >
-            Save
-          </AppButton>
-          <AppButton
-            variant="ghost"
-            onClick={handleCancel}
-            startIcon={<ResetIcon />}
-            sx={{
-              px: 3,
-              py: 1,
-              borderRadius: '8px',
-              border: `1px solid ${isDark ? blcColors.darkBorder : '#cbd5e1'}`,
-              color: isDark ? '#e2e8f0' : '#475569',
-              bgcolor: isDark ? blcColors.darkCard : '#ffffff',
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.12)',
-              '&:hover': {
-                bgcolor: isDark ? 'rgba(255,255,255,0.08)' : '#f8fafc',
-              },
-            }}
-          >
-            Cancel
-          </AppButton>
-        </Box>
+        <AppFormActions
+          sticky
+          saveLabel="Save"
+          cancelLabel="Cancel"
+          onSave={handleSave}
+          onCancel={handleCancel}
+          isDark={isDark}
+        />
       </Container>
     </Box>
   );
