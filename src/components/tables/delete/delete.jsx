@@ -139,9 +139,14 @@ export const Delete = forwardRef(function Delete(
       }
     };
 
+    const onDeselect = () => {
+      lastSelectedRowsRef.current = [];
+    };
+
     if (hot.addHook) {
       hot.addHook('afterSelectionEnd', onSelection);
       hot.addHook('afterSelection', onSelection);
+      hot.addHook('afterDeselect', onDeselect);
     }
 
     return () => {
@@ -149,6 +154,7 @@ export const Delete = forwardRef(function Delete(
         if (hot.removeHook) {
           hot.removeHook('afterSelectionEnd', onSelection);
           hot.removeHook('afterSelection', onSelection);
+          hot.removeHook('afterDeselect', onDeselect);
         }
       } catch {
         // Ignore unmount hook removal

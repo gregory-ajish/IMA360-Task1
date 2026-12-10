@@ -19,10 +19,6 @@ import {
   Container,
   Paper,
   Typography,
-  TextField,
-  FormControl,
-  Select,
-  MenuItem,
   Divider,
   IconButton,
   Collapse,
@@ -30,8 +26,6 @@ import {
 
 // Centralized App Icons
 import {
-  SaveIcon,
-  ResetIcon,
   KeyboardArrowDownIcon,
 } from '../icons';
 
@@ -44,9 +38,14 @@ import { blcColors, typographyTokens } from '../theme';
 import { useAuth } from '../context/AuthContext';
 
 // Common Components
-import { PageHeader } from '../components/common/PageHeader';
+import {
+  PageHeader,
+  AppTextField,
+  AppSelect,
+  AppDatePicker,
+  AppFormActions,
+} from '../components/common';
 import { Navbar } from '../components/dashboard/Navbar';
-import { AppButton } from '../components/common/AppButton';
 import { HandsontableSheet, DataTableToolbar } from '../components/tables';
 
 // Data tokens & shared storage key
@@ -55,11 +54,15 @@ import {
   INITIAL_CONTRACT_LEDGER_DATA,
   PLAN_TIERS,
 } from './ContractLedgerPage';
-import { loadContractWorkbookSheets } from './contractLedgerSheets';
+import {
+  loadContractWorkbookSheets,
+  getContractSheetSettings,
+  createEmptySheetRows,
+} from './contractLedgerSheets';
 
 
 // ─── Details Card Handsontable Column Definitions (7 Columns from Mockup) ───
-export const DEFAULT_DETAILS_COLUMNS = [
+const DEFAULT_DETAILS_COLUMNS = [
   {
     id: 'id',
     label: 'ID',
@@ -121,18 +124,6 @@ export const DEFAULT_DETAILS_COLUMNS = [
     width: 120,
     className: 'htCenter htMiddle',
   },
-];
-
-export const DETAILS_COLUMNS = DEFAULT_DETAILS_COLUMNS;
-
-export const DETAILS_COL_HEADERS = [
-  'ID',
-  'Name',
-  'Category',
-  'Status',
-  'Date Modified',
-  'Assigned To',
-  'Priority',
 ];
 
 // ─── Initial Details Data (matching mockup rows + 5 empty spare rows) ───────
@@ -331,32 +322,38 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
     }
   }, []);
 
-  // Details card Handsontable dataset (loaded from localStorage or defaults)
-  const [detailsData, setDetailsData] = useState(() => {
+  // Mutable workbook sheets array for Handsontable SheetsBar (single source of truth, initialized once for reference stability)
+  const [workbookSheets] = useState(() => {
+    let initialDetailsRows = INITIAL_DETAILS_ROWS;
     try {
       const stored = localStorage.getItem(`contract_details_${rowIndex + 1}`);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return [...parsed, ...createSpareRows(SPARE_ROWS_COUNT)];
+          initialDetailsRows = [...parsed, ...createSpareRows(SPARE_ROWS_COUNT)];
         }
       }
     } catch (e) {
       console.warn('Failed to parse details rows:', e);
     }
-    return INITIAL_DETAILS_ROWS;
+
+    return loadContractWorkbookSheets(rowIndex + 1, initialDetailsRows, {
+      readOnly: false,
+      padDetailsRows: (rows) => [...rows, ...createSpareRows(SPARE_ROWS_COUNT)],
+    });
   });
 
   // Reusable Delete ref for Details table
   const detailsDeleteRef = useRef(null);
 
-  // Mutable workbook sheets array for Handsontable SheetsBar (initialized once via useState for reference stability)
-  const [workbookSheets] = useState(() =>
-    loadContractWorkbookSheets(rowIndex + 1, detailsData, {
-      readOnly: false,
-      padDetailsRows: (rows) => [...rows, ...createSpareRows(SPARE_ROWS_COUNT)],
-    })
-  );
+  // Maps each sheet name -> its column schema template ('Details', 'Payment Schedule', 'SLA & Deliverables')
+  const sheetTemplatesRef = useRef(null);
+  if (sheetTemplatesRef.current === null) {
+    sheetTemplatesRef.current = workbookSheets.reduce((acc, sheet) => {
+      acc[sheet.name] = sheet.template || sheet.name;
+      return acc;
+    }, {});
+  }
 
   const sheetsBarConfig = useMemo(
     () => ({
@@ -446,48 +443,76 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
   const handleDetailsDeleteRows = (indicesToDelete) => {
     const indicesSet = new Set(indicesToDelete);
     const hot = detailsHotRef.current?.hotInstance;
-    if (hot) {
-      const sourceRows = hot.getSourceData ? hot.getSourceData() : hot.getData();
-      const filteredRows = sourceRows.filter((_, i) => !indicesSet.has(i));
-      hot.loadData(filteredRows);
-
-      const sheetsPlugin = hot.getPlugin?.('sheetsBar');
-      const activeSheet = sheetsPlugin?.isEnabled?.()
-        ? sheetsPlugin.getSheets().find((s) => s.isActive)
-        : null;
-      if (!activeSheet || activeSheet.name === 'Details') {
-        setDetailsData(filteredRows);
-      }
-      return;
-    }
-    setDetailsData((prev) => prev.filter((_, i) => !indicesSet.has(i)));
+    if (!hot) return;
+    const sourceRows = hot.getSourceData ? hot.getSourceData() : hot.getData();
+    hot.loadData(sourceRows.filter((_, i) => !indicesSet.has(i)));
   };
 
   const handleDetailsApplyBulkUpdate = (updates) => {
     if (!updates || updates.length === 0) return;
-    const hot = detailsHotRef.current?.hotInstance;
-    const sheetsPlugin = hot?.getPlugin?.('sheetsBar');
-    const activeSheet = sheetsPlugin?.isEnabled?.()
-      ? sheetsPlugin.getSheets().find((s) => s.isActive)
-      : null;
-
-    if (!activeSheet || activeSheet.name === 'Details') {
-      setDetailsData((prev) =>
-        prev.map((row) => {
-          const isBlank = !row || row.every((c) => c === null || c === undefined || String(c).trim() === '');
-          if (isBlank) return row;
-          const newRow = [...row];
-          updates.forEach(({ colIndex, val }) => {
-            newRow[colIndex] = val;
-          });
-          return newRow;
-        })
-      );
-    }
     toast.success(
-      `Bulk updated ${updates.map((u) => u.label).join(' & ')} across details records!`
+      `Bulk updated ${updates.map((u) => u.label).join(' & ')} across records!`
     );
   };
+
+  const handleBeforeSheetTabAdd = useCallback(
+    (_name, duplicateFromId, source) => {
+      // Only intercept UI "+" button clicks (not Duplicate or our own SheetsBar.api addSheet call)
+      if (duplicateFromId !== null || source !== 'SheetsBar.ui') {
+        return true;
+      }
+
+      const hot = detailsHotRef.current?.hotInstance;
+      const sheetsPlugin = hot?.getPlugin?.('sheetsBar');
+      if (!sheetsPlugin?.isEnabled?.()) {
+        return true;
+      }
+
+      const activeSheet = sheetsPlugin.getSheets().find((s) => s.isActive);
+      const sourceName = activeSheet?.name || 'Details';
+      const sourceTemplate = sheetTemplatesRef.current?.[sourceName] || sourceName;
+
+      const templateSettings = getContractSheetSettings(sourceTemplate, { readOnly: false });
+      const newSettings = templateSettings || {
+        columns: detailsColumns.map((c) => ({ ...c })),
+        colHeaders: [...detailsColHeaders],
+        readOnly: false,
+      };
+      const blankRows = createEmptySheetRows(newSettings.columns.length, SPARE_ROWS_COUNT);
+
+      // Defer addSheet until after beforeSheetTabAdd exits so _isRunningBeforeHook is cleared
+      setTimeout(() => {
+        const added = sheetsPlugin.addSheet(undefined, blankRows, newSettings, 'SheetsBar.api');
+        if (added) {
+          if (sheetTemplatesRef.current) {
+            sheetTemplatesRef.current[added.name] = sourceTemplate;
+          }
+          sheetsPlugin.setActiveSheet(added.id, 'SheetsBar.ui');
+        }
+      }, 0);
+
+      return false;
+    },
+    [detailsColumns, detailsColHeaders]
+  );
+
+  const handleAfterSheetTabAdd = useCallback((_newId, newName, duplicateFromId) => {
+    if (duplicateFromId === null || !sheetTemplatesRef.current) return;
+    const hot = detailsHotRef.current?.hotInstance;
+    const sheetsPlugin = hot?.getPlugin?.('sheetsBar');
+    const sourceSheet = sheetsPlugin?.getSheets?.().find((s) => s.id === duplicateFromId);
+    if (sourceSheet) {
+      sheetTemplatesRef.current[newName] =
+        sheetTemplatesRef.current[sourceSheet.name] || sourceSheet.name;
+    }
+  }, []);
+
+  const handleAfterSheetTabRename = useCallback((_id, oldName, newName) => {
+    if (!sheetTemplatesRef.current) return;
+    const template = sheetTemplatesRef.current[oldName] || oldName;
+    delete sheetTemplatesRef.current[oldName];
+    sheetTemplatesRef.current[newName] = template;
+  }, []);
 
   // Synchronize master inputs if row data changes
   useEffect(() => {
@@ -541,7 +566,11 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
                       r.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
                   )
                 : sheetRows;
-            return { name: sheet.name, data: cleanedRows };
+            return {
+              name: sheet.name,
+              template: sheetTemplatesRef.current?.[sheet.name] || sheet.name,
+              data: cleanedRows,
+            };
           });
           localStorage.setItem(`contract_sheets_${rowIndex + 1}`, JSON.stringify(serializedWorkbook));
         } else {
@@ -744,115 +773,41 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
                 width: '100%',
               }}
             >
-              {/* 1. Plan Tier (Dropdown) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Plan Tier
-                </Typography>
-                <FormControl fullWidth size="small">
-                  <Select
-                    value={planTier}
-                    onChange={(e) => setPlanTier(e.target.value)}
-                    sx={{
-                      bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                      borderRadius: '8px',
-                    }}
-                  >
-                    {PLAN_TIERS.map((tier) => (
-                      <MenuItem key={tier} value={tier}>
-                        {tier}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Box>
+              <AppSelect
+                label="Plan Tier"
+                value={planTier}
+                onChange={(e) => setPlanTier(e.target.value)}
+                options={PLAN_TIERS}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 2. Annual ARR ($) (Number Input) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Annual ARR ($)
-                </Typography>
-                <TextField
-                  type="number"
-                  size="small"
-                  fullWidth
-                  value={annualArr}
-                  onChange={(e) => setAnnualArr(e.target.value)}
-                  placeholder="e.g. 128000"
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Annual ARR ($)"
+                type="number"
+                value={annualArr}
+                onChange={(e) => setAnnualArr(e.target.value)}
+                placeholder="e.g. 128000"
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 3. Company Name (Text Input) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Company Name
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  placeholder="Company name here"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Company Name"
+                placeholder="Company name here"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 4. Join Date (Datepicker) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Join Date
-                </Typography>
-                <TextField
-                  type="date"
-                  size="small"
-                  fullWidth
-                  value={joinDate}
-                  onChange={(e) => setJoinDate(e.target.value)}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#ffffff',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppDatePicker
+                label="Join Date"
+                value={joinDate}
+                onChange={(e) => setJoinDate(e.target.value)}
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
             </Box>
           </Collapse>
         </Paper>
@@ -922,9 +877,8 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
             <DataTableToolbar
               hotRef={detailsHotRef}
               deleteRef={detailsDeleteRef}
-              dataset={detailsData}
               onDelete={handleDetailsDeleteRows}
-              itemLabel="detail row"
+              itemLabel="row"
               columns={detailsColumns}
               onApplyBulkUpdate={handleDetailsApplyBulkUpdate}
               visibleColumns={visibleDetailsColumns}
@@ -938,15 +892,12 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
             {/* Details Handsontable with SheetsBar workbook tabs, spare rows & upward compaction */}
             <HandsontableSheet
               ref={detailsHotRef}
-              dataset={detailsData}
-              totalRows={detailsData.length}
               columns={detailsColumns}
               colHeaders={detailsColHeaders}
               visibleColumnsList={visibleDetailsColumns}
               sheetsBar={sheetsBarConfig}
               rowHeaders={true}
               selectionMode="multiple"
-              outsideClickDeselects={false}
               height={380}
               width="100%"
               stretchH="all"
@@ -958,6 +909,9 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
               autoWrapCol={true}
               afterChange={handleDetailsAfterChange}
               afterSelectionEnd={handleDetailsAfterSelectionEnd}
+              beforeSheetTabAdd={handleBeforeSheetTabAdd}
+              afterSheetTabAdd={handleAfterSheetTabAdd}
+              afterSheetTabRename={handleAfterSheetTabRename}
               isDark={isDark}
               isAdmin={isAdmin}
             />
@@ -965,59 +919,14 @@ export const ContractLedgerEditPage = ({ mode, toggleMode }) => {
         </Paper>
 
         {/* ── STICKY SAVE AND CANCEL BUTTONS (FLOATING WITHOUT SEPARATE FOOTER BAR) ── */}
-        <Box
-          sx={{
-            position: 'sticky',
-            bottom: 24,
-            zIndex: 100,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 1.5,
-            mt: 3,
-            pb: 1,
-            pointerEvents: 'none',
-            '& > *': {
-              pointerEvents: 'auto',
-            },
-          }}
-        >
-          <AppButton
-            variant="primary"
-            onClick={handleSave}
-            startIcon={<SaveIcon />}
-            sx={{
-              px: 3.5,
-              py: 1,
-              borderRadius: '8px',
-              bgcolor: blcColors.navyAccent,
-              fontWeight: 600,
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
-              '&:hover': { bgcolor: '#1d4ed8' },
-            }}
-          >
-            Save
-          </AppButton>
-          <AppButton
-            variant="ghost"
-            onClick={handleCancel}
-            startIcon={<ResetIcon />}
-            sx={{
-              px: 3,
-              py: 1,
-              borderRadius: '8px',
-              border: `1px solid ${isDark ? blcColors.darkBorder : '#cbd5e1'}`,
-              color: isDark ? '#e2e8f0' : '#475569',
-              bgcolor: isDark ? blcColors.darkCard : '#ffffff',
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.12)',
-              '&:hover': {
-                bgcolor: isDark ? 'rgba(255,255,255,0.08)' : '#f8fafc',
-              },
-            }}
-          >
-            Cancel
-          </AppButton>
-        </Box>
+        <AppFormActions
+          sticky
+          saveLabel="Save"
+          cancelLabel="Cancel"
+          onSave={handleSave}
+          onCancel={handleCancel}
+          isDark={isDark}
+        />
       </Container>
     </Box>
   );

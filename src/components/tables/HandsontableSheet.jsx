@@ -102,13 +102,29 @@ export { createActionsColumn, actionsColumnRenderer } from './actionsColumn';
 const DEFAULT_LICENSE_KEY =
   import.meta.env.VITE_HANDSONTABLE_LICENSE_KEY || 'non-commercial-and-evaluation';
 
+// Reference-stable defaults prevent infinite useEffect loops when optional props are omitted
+const EMPTY_ARRAY = [];
+const EMPTY_OBJECT = {};
+
+// Deselect cells on outside clicks unless clicking toolbar actions or open MUI modals/popovers
+const defaultOutsideClickDeselects = (target) => {
+  if (
+    target &&
+    typeof target.closest === 'function' &&
+    target.closest('[data-hot-keep-selection="true"], .MuiModal-root, .MuiPopover-root')
+  ) {
+    return false;
+  }
+  return true;
+};
+
 export const HandsontableSheet = forwardRef(function HandsontableSheet(
   {
-    dataset = [],
+    dataset = EMPTY_ARRAY,
     totalRows = 0,
     columns,
     colHeaders,
-    visibleColumnsList = [],
+    visibleColumnsList = EMPTY_ARRAY,
     rowHeaders = true,
     height = 550,
     width = '100%',
@@ -138,7 +154,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     autoWrapRow = true,
     autoWrapCol = true,
     licenseKey = DEFAULT_LICENSE_KEY,
-    actions = [],
+    actions = EMPTY_ARRAY,
     onAction,
     onActionClick,
     onViewRow,
@@ -151,14 +167,14 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     beforeFilter: customBeforeFilter,
     afterChange: customAfterChange,
     actionColumnIndex,
-    outsideClickDeselects = false,
+    outsideClickDeselects = defaultOutsideClickDeselects,
     selectionMode = 'multiple',
     useWorker = true,
     sheetsBar,
     onFilterComplete,
     onSortComplete,
     onDataLoaded,
-    sx = {},
+    sx = EMPTY_OBJECT,
     ...restProps
   },
   ref
@@ -168,7 +184,6 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     sheetsBar && typeof sheetsBar === 'object' && Array.isArray(sheetsBar.sheets)
   );
   const effectiveUseWorker = Boolean(useWorker && !hasSheetsBar);
-
   const innerHotRef = useRef(null);
   useImperativeHandle(ref, () => innerHotRef.current);
   const workerRef = useRef(null);
@@ -177,7 +192,6 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     externalIsLoading !== undefined ? externalIsLoading : effectiveUseWorker
   );
   const [isProcessing, setIsProcessing] = useState(false);
-
   const [_hasMore, setHasMore] = useState(true);
   const hasMoreRef = useRef(true);
   const isFetchingRef = useRef(false);
@@ -304,8 +318,9 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
 
   // Update worker dataset if parent changes dataset or totalRows
   useEffect(() => {
+    if (hasDeclaredWorkbook) return;
     if (!effectiveUseWorker) {
-      setData(dataset);
+      setData((prev) => (prev === dataset ? prev : dataset));
       return;
     }
     if (workerRef.current && Array.isArray(dataset) && dataset.length > 0) {
@@ -320,7 +335,7 @@ export const HandsontableSheet = forwardRef(function HandsontableSheet(
     } else if (!workerRef.current && Array.isArray(dataset)) {
       setData(dataset.slice(0, batchSize));
     }
-  }, [dataset, totalRows, batchSize, useWorker]);
+  }, [dataset, totalRows, batchSize, effectiveUseWorker, hasDeclaredWorkbook]);
 
   // ──────────────────────────────────────────────────────────────────────────
   // Cell Change Handler (syncs live cell edits to Web Worker)

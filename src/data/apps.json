@@ -127,6 +127,13 @@
           "title": "Sales Summary",
           "description": "Column aggregate functions (Sum, Avg, Min, Max) on sales data",
           "icon": "Summarize"
+        },
+        {
+          "id": 52,
+          "title": "Inventory Tracker",
+          "description": "Stock levels, unit pricing, restock dates, and warehouse status ledger",
+          "icon": "TableChart",
+          "route": "/inventory-tracker"
         }
       ]
     },

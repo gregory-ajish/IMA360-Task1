@@ -6,13 +6,12 @@
 // ============================================================================
 
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, TextField } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import { useSelector } from 'react-redux';
 import { SaveIcon } from '../../../icons';
 
 import { blcColors, typographyTokens } from '../../../theme';
-import { AppButton } from '../../common/AppButton';
-import { AppDialog } from '../../common/AppDialog';
+import { AppButton, AppDialog, AppTextField } from '../../common';
 
 export const SaveViewModal = ({
   open,
@@ -111,16 +110,15 @@ export const SaveViewModal = ({
       </Typography>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-        <TextField
+        <AppTextField
           autoFocus
-          fullWidth
-          size="small"
           value={viewName}
           onChange={handleNameChange}
           onKeyDown={handleKeyDown}
           placeholder="Enter view name..."
           error={Boolean(error && !error.includes('overwritten'))}
           helperText={error}
+          isDark={isDark}
           slotProps={{
             formHelperText: {
               sx: {
@@ -131,7 +129,6 @@ export const SaveViewModal = ({
             },
             input: {
               sx: {
-                borderRadius: '8px',
                 bgcolor: isDark ? '#0f172a' : '#ffffff',
                 color: isDark ? '#e2e8f0' : blcColors.textDark,
                 fontFamily: typographyTokens.fontSans,

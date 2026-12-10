@@ -292,6 +292,7 @@ export const iconMap = {
   warning: WarningAmber,
 
   // Dashboard Modules
+  TableChart,
   Description,
   Forum,
   ViewKanban,

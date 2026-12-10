@@ -21,7 +21,6 @@ import {
   Container,
   Paper,
   Typography,
-  TextField,
   Divider,
   IconButton,
   Collapse,
@@ -39,9 +38,8 @@ import { blcColors, typographyTokens } from '../theme';
 import { useAuth } from '../context/AuthContext';
 
 // Common Components
-import { PageHeader } from '../components/common/PageHeader';
+import { PageHeader, AppButton, AppTextField } from '../components/common';
 import { Navbar } from '../components/dashboard/Navbar';
-import { AppButton } from '../components/common/AppButton';
 import { HandsontableSheet } from '../components/tables';
 
 // Data tokens & shared storage key
@@ -180,28 +178,25 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
       ? currentRow[3]
       : currentRow[4] || currentRow[3] || '2024-01-01';
 
-  // Details card Handsontable dataset (loaded from localStorage or defaults)
-  const [detailsData] = useState(() => {
+  // Mutable workbook sheets array for read-only Handsontable SheetsBar (single source of truth)
+  const [workbookSheets] = useState(() => {
+    let initialDetailsRows = INITIAL_FILLED_ROWS;
     try {
       const stored = localStorage.getItem(`contract_details_${rowIndex + 1}`);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          initialDetailsRows = parsed;
         }
       }
     } catch (e) {
       console.warn('Failed to parse details rows:', e);
     }
-    return INITIAL_FILLED_ROWS;
-  });
 
-  // Mutable workbook sheets array for read-only Handsontable SheetsBar
-  const [workbookSheets] = useState(() =>
-    loadContractWorkbookSheets(rowIndex + 1, detailsData, {
+    return loadContractWorkbookSheets(rowIndex + 1, initialDetailsRows, {
       readOnly: true,
-    })
-  );
+    });
+  });
 
   const sheetsBarConfig = useMemo(
     () => ({
@@ -393,105 +388,37 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
                 width: '100%',
               }}
             >
-              {/* 1. Plan Tier (Read-Only) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Plan Tier
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  value={planTier}
-                  slotProps={{ input: { readOnly: true } }}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.02)' : '#f8fafc',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Plan Tier"
+                value={planTier}
+                readOnly
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 2. Annual ARR ($) (Read-Only) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Annual ARR ($)
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  value={annualArr}
-                  slotProps={{ input: { readOnly: true } }}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.02)' : '#f8fafc',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Annual ARR ($)"
+                value={annualArr}
+                readOnly
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 3. Company Name (Read-Only) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Company Name
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  value={companyName}
-                  slotProps={{ input: { readOnly: true } }}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.02)' : '#f8fafc',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Company Name"
+                value={companyName}
+                readOnly
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
 
-              {/* 4. Join Date (Read-Only) */}
-              <Box sx={{ flex: 1, width: { xs: '100%', md: 'auto' }, minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 600,
-                    color: isDark ? '#94a3b8' : '#334155',
-                    mb: 0.75,
-                  }}
-                >
-                  Join Date
-                </Typography>
-                <TextField
-                  size="small"
-                  fullWidth
-                  value={joinDate}
-                  slotProps={{ input: { readOnly: true } }}
-                  sx={{
-                    bgcolor: isDark ? 'rgba(255,255,255,0.02)' : '#f8fafc',
-                    '& .MuiOutlinedInput-root': { borderRadius: '8px' },
-                  }}
-                />
-              </Box>
+              <AppTextField
+                label="Join Date"
+                value={joinDate}
+                readOnly
+                isDark={isDark}
+                containerSx={{ flex: 1, width: { xs: '100%', md: 'auto' } }}
+              />
             </Box>
           </Collapse>
         </Paper>
@@ -560,8 +487,6 @@ export const ContractLedgerViewPage = ({ mode, toggleMode }) => {
             {/* Read-Only Handsontable with SheetsBar */}
             <HandsontableSheet
               ref={detailsHotRef}
-              dataset={detailsData}
-              totalRows={detailsData.length}
               columns={DETAILS_VIEW_COLUMNS}
               colHeaders={DETAILS_COL_HEADERS}
               sheetsBar={sheetsBarConfig}

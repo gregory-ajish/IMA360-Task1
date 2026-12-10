@@ -18,7 +18,6 @@ import {
   Typography,
   IconButton,
   Tooltip,
-  TextField,
   FormControl,
   InputLabel,
   Select,
@@ -32,8 +31,14 @@ import { toast } from 'react-toastify';
 import { BulkUpdateIcon } from '../../../icons';
 
 import { blcColors } from '../../../theme';
-import { AppDialog } from '../../common/AppDialog';
-import { AppButton } from '../../common/AppButton';
+import {
+  AppDialog,
+  AppButton,
+  AppTextField,
+  AppSelect,
+  AppDatePicker,
+  AppFormActions,
+} from '../../common';
 
 // Default options for standard customer / ledger columns
 export const PLAN_TIERS = ['Enterprise', 'Growth', 'Scale', 'Starter', 'Pro'];
@@ -249,6 +254,10 @@ export const BulkUpdater = ({
       for (let r = 0; r < rowCount; r++) {
         if (isRowEmpty(r)) continue; // Never update blank spare rows!
         updates.forEach(({ colIndex, val }) => {
+          const visualCol = hot.propToCol ? hot.propToCol(colIndex) : colIndex;
+          if (hot.getCellMeta && hot.getCellMeta(r, visualCol)?.readOnly) {
+            return; // Respect read-only cells (e.g. ID or recycle-bin rows)
+          }
           changes.push([r, colIndex, val]);
         });
       }
@@ -310,31 +319,23 @@ export const BulkUpdater = ({
         maxWidth={modalMaxWidth}
         isDark={isDark}
         actions={
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <AppButton variant="ghost" size="small" onClick={handleReset}>
-              Reset
-            </AppButton>
-
-            <Box sx={{ display: 'flex', gap: 1.5 }}>
-              <AppButton variant="ghost" onClick={handleClose}>
-                Cancel
+          <AppFormActions
+            elevated={false}
+            saveOrder="cancel-first"
+            saveLabel={`Apply Bulk Update (${selectedColumns.length})`}
+            cancelLabel="Cancel"
+            saveIcon={null}
+            cancelIcon={null}
+            saveDisabled={selectedColumns.length === 0}
+            onSave={handleApply}
+            onCancel={handleClose}
+            isDark={isDark}
+            startSlot={
+              <AppButton variant="ghost" size="small" onClick={handleReset}>
+                Reset
               </AppButton>
-              <AppButton
-                variant="primary"
-                disabled={selectedColumns.length === 0}
-                onClick={handleApply}
-              >
-                Apply Bulk Update ({selectedColumns.length})
-              </AppButton>
-            </Box>
-          </Box>
+            }
+          />
         }
       >
         <Box sx={{ py: 1, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -469,35 +470,30 @@ export const BulkUpdater = ({
                 // 1. Dropdown Select
                 if (colDef.type === 'dropdown') {
                   return (
-                    <FormControl fullWidth size="small" key={colDef.key}>
-                      <InputLabel id={`bulk-${colDef.key}-label`}>{colDef.label}</InputLabel>
-                      <Select
-                        labelId={`bulk-${colDef.key}-label`}
-                        value={bulkValues[colDef.key] ?? ''}
-                        label={colDef.label}
-                        onChange={(e) => handleUpdateValue(colDef.key, e.target.value)}
-                      >
-                        {(colDef.options || []).map((opt) => (
-                          <MenuItem key={opt} value={opt}>
-                            {opt}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <AppSelect
+                      key={colDef.key}
+                      labelMode="floating"
+                      labelId={`bulk-${colDef.key}-label`}
+                      label={colDef.label}
+                      value={bulkValues[colDef.key] ?? ''}
+                      onChange={(e) => handleUpdateValue(colDef.key, e.target.value)}
+                      options={colDef.options || []}
+                      isDark={isDark}
+                    />
                   );
                 }
 
                 // 2. Text Input
                 if (colDef.type === 'text') {
                   return (
-                    <TextField
+                    <AppTextField
                       key={colDef.key}
-                      fullWidth
-                      size="small"
+                      labelMode="floating"
                       label={colDef.label}
                       placeholder={`Enter updated ${colDef.label.toLowerCase()}...`}
                       value={bulkValues[colDef.key] ?? ''}
                       onChange={(e) => handleUpdateValue(colDef.key, e.target.value)}
+                      isDark={isDark}
                     />
                   );
                 }
@@ -505,15 +501,15 @@ export const BulkUpdater = ({
                 // 3. Numeric Input
                 if (colDef.type === 'numeric') {
                   return (
-                    <TextField
+                    <AppTextField
                       key={colDef.key}
-                      fullWidth
-                      size="small"
+                      labelMode="floating"
                       type="number"
                       label={colDef.label}
                       placeholder="e.g. 50000"
                       value={bulkValues[colDef.key] ?? ''}
                       onChange={(e) => handleUpdateValue(colDef.key, e.target.value)}
+                      isDark={isDark}
                     />
                   );
                 }
@@ -521,15 +517,13 @@ export const BulkUpdater = ({
                 // 4. Date Picker
                 if (colDef.type === 'date') {
                   return (
-                    <TextField
+                    <AppDatePicker
                       key={colDef.key}
-                      fullWidth
-                      size="small"
-                      type="date"
+                      labelMode="floating"
                       label={colDef.label}
-                      slotProps={{ inputLabel: { shrink: true } }}
                       value={bulkValues[colDef.key] ?? ''}
                       onChange={(e) => handleUpdateValue(colDef.key, e.target.value)}
+                      isDark={isDark}
                     />
                   );
                 }

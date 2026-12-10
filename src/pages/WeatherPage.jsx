@@ -18,9 +18,6 @@ import {
   IconButton,
   TextField,
   Grid,
-  Select,
-  MenuItem,
-  FormControl,
   Skeleton,
 } from '@mui/material';
 
@@ -42,9 +39,7 @@ import { useAuth } from '../context/AuthContext';
 
 // Common Components
 import { Navbar } from '../components/dashboard/Navbar';
-import { AppButton } from '../components/common/AppButton';
-import { PageHeader } from '../components/common/PageHeader';
-import { ApiErrorState } from '../components/common';
+import { AppButton, PageHeader, ApiErrorState, AppSelect } from '../components/common';
 
 // Redux Actions & Thunks
 import { fetchWeatherThunk } from '../store/weatherActions';
@@ -252,26 +247,26 @@ export const WeatherPage = ({ mode, toggleMode }) => {
               </IconButton>
 
               {/* Units Selector Dropdown */}
-              <FormControl size="small">
-                <Select
-                  value={unit}
-                  onChange={handleUnitChange}
-                  sx={{
-                    height: 36,
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#ffffff',
-                    color: isDark ? '#f8fafc' : '#1e293b',
-                    borderRadius: '8px',
-                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : '#cbd5e1'}`,
-                    '& .MuiSelect-select': { py: 0.5, px: 1.5 },
-                    '& fieldset': { border: 'none' },
-                  }}
-                >
-                  <MenuItem value="metric" sx={{ fontSize: '0.82rem' }}>Units: °C</MenuItem>
-                  <MenuItem value="imperial" sx={{ fontSize: '0.82rem' }}>Units: °F</MenuItem>
-                </Select>
-              </FormControl>
+              <AppSelect
+                fullWidth={false}
+                value={unit}
+                onChange={handleUnitChange}
+                options={[
+                  { value: 'metric', label: 'Units: °C' },
+                  { value: 'imperial', label: 'Units: °F' },
+                ]}
+                isDark={isDark}
+                sx={{
+                  height: 36,
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#ffffff',
+                  color: isDark ? '#f8fafc' : '#1e293b',
+                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : '#cbd5e1'}`,
+                  '& .MuiSelect-select': { py: 0.5, px: 1.5 },
+                  '& fieldset': { border: 'none' },
+                }}
+              />
             </Box>
           }
         />
